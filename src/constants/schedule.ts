@@ -33,6 +33,63 @@ export type Window = {
 const WEEKEND = [0, 6];
 
 /**
+ * A SEASON — the part of the YEAR a station exists at all, as opposed to the
+ * part of the DAY it broadcasts.
+ *
+ * WHY THIS IS SEPARATE FROM A WINDOW. A window answers "is it on right now?"
+ * and is about hours. A season answers "does this station exist this month?"
+ * and is about dates. Folding one into the other would mean every hour check
+ * carrying a calendar it does not need, and it would make the coverage rule
+ * unanswerable — a seasonal station must never be the thing keeping an hour
+ * of the dial alive, because for most of the year it is not there.
+ *
+ * `from` and `to` are [month, day], both INCLUSIVE, and the range may wrap the
+ * new year: {from: [12, 1], to: [1, 11]} is the first of December through the
+ * eleventh of January. There is no year in it, deliberately — a season
+ * recurs, so Midwinter comes back on its own next December with nothing to
+ * remember and nothing to ship.
+ *
+ * OUT OF SEASON A STATION IS GONE, NOT DIMMED, and that is the one place this
+ * departs from the rule above. Off air is a presentation state because the
+ * frequency is still there and quiet; out of season there is nothing on that
+ * frequency at all, so it comes off the dial entirely. It stays in STATIONS
+ * all year, so every lookup by id keeps working: a drive saved in December
+ * still resumes in March and a playlist linked to it is never orphaned.
+ */
+export type Season = { from: [number, number]; to: [number, number] };
+
+const SEASONS: Record<string, Season> = {
+  midwinter: { from: [12, 1], to: [1, 11] },
+};
+
+/** Month and day as one comparable number, so a date range is two integers. */
+const md = (month: number, day: number) => month * 100 + day;
+
+/** Does this station come and go with the calendar? */
+export function isSeasonal(stationId: string): boolean {
+  return stationId in SEASONS;
+}
+
+/** Is this station in its season? True for every station that has none. */
+export function isInSeason(stationId: string, now: Date = new Date()): boolean {
+  const season = SEASONS[stationId];
+  if (!season) return true;
+  const today = md(now.getMonth() + 1, now.getDate());
+  const from = md(season.from[0], season.from[1]);
+  const to = md(season.to[0], season.to[1]);
+  return from <= to ? today >= from && today <= to : today >= from || today <= to;
+}
+
+/**
+ * The stations to LIST right now — the dial, the mood picker, the tuner.
+ * Anything that looks a station up BY ID should use STATIONS directly, so a
+ * station saved in one season still resolves in another.
+ */
+export function inSeasonStations(now: Date = new Date()) {
+  return STATIONS.filter((s) => isInSeason(s.id, now));
+}
+
+/**
  * `'always'` is a station that broadcasts around the clock. Rain Drive is the
  * one — its schedule is really the WEATHER, and until that ships (it needs a
  * rough location, so it is deliberately later and opt-in) the honest thing is
@@ -58,6 +115,11 @@ const SCHEDULE: Record<string, Window[] | 'always'> = {
   // Runs to 5am so the dial is never dark: nothing else starts until Mountain
   // Pass at 5. If these hours are ever changed, re-run the coverage test.
   'after-midnight': [{ start: 23, end: 5 }],
+  // Dark-o'clock through the evening drive home, which is when the lights are
+  // on. Six hours is wide enough to be found and narrow enough that it only
+  // takes the headline around 7pm rather than owning the whole evening. Its
+  // SEASON — 1 December to 11 January — is separate, in SEASONS above.
+  midwinter: [{ start: 16, end: 22 }],
   'rain-drive': 'always',
 };
 
@@ -72,6 +134,8 @@ function inWindow(w: Window, hour: number, day: number): boolean {
 /** Is this station broadcasting right now? Custom stations always are — they
  *  are the driver's own, and nobody schedules their own station. */
 export function isOnAir(stationId: string, now: Date = new Date()): boolean {
+  // Out of its season a station is not broadcasting at all, whatever the hour.
+  if (!isInSeason(stationId, now)) return false;
   const windows = SCHEDULE[stationId];
   if (!windows) return true;
   if (windows === 'always') return true;
@@ -124,9 +188,13 @@ export function primaryOnAir(now: Date = new Date()): string {
   const hour = now.getHours();
   const at = hour + now.getMinutes() / 60;
   const day = now.getDay();
-  let bestId = STATIONS[0].id;
+  let bestId = (inSeasonStations(now)[0] ?? STATIONS[0]).id;
   let bestScore = Infinity;
   for (const s of STATIONS) {
+    // This walks the windows directly rather than going through isOnAir, so
+    // it needs its own season check — without it a seasonal station would
+    // headline in March.
+    if (!isInSeason(s.id, now)) continue;
     const windows = SCHEDULE[s.id];
     // 'always' stations never headline — see the note on SCHEDULE.
     if (!windows || windows === 'always') continue;
@@ -149,6 +217,9 @@ export function primaryOnAir(now: Date = new Date()): string {
 
 /** Minutes until this station is next on air; 0 if it already is. */
 export function minutesUntilOnAir(stationId: string, now: Date = new Date()): number {
+  // Out of season, 0 means "nothing to announce" — the honest answer, since
+  // the next time it is on could be months away, and upNext skips it anyway.
+  if (!isInSeason(stationId, now)) return 0;
   if (isOnAir(stationId, now)) return 0;
   const windows = SCHEDULE[stationId];
   if (!windows || windows === 'always') return 0;
@@ -169,6 +240,7 @@ export function minutesUntilOnAir(stationId: string, now: Date = new Date()): nu
 export function upNext(now: Date = new Date()): { id: string; minutes: number; hour: number } | null {
   let best: { id: string; minutes: number; hour: number } | null = null;
   for (const s of STATIONS) {
+    if (!isInSeason(s.id, now)) continue;
     if (isOnAir(s.id, now)) continue;
     const minutes = minutesUntilOnAir(s.id, now);
     if (minutes <= 0) continue;
@@ -188,6 +260,7 @@ export function upNext(now: Date = new Date()): { id: string; minutes: number; h
 /** The hour this station is next on air — the same walk as
  *  `minutesUntilOnAir`, reporting the hour it lands on instead of the gap. */
 function nextOnAirHour(stationId: string, now: Date): number {
+  if (!isInSeason(stationId, now)) return now.getHours();
   const windows = SCHEDULE[stationId];
   if (!windows || windows === 'always') return now.getHours();
   const probe = new Date(now.getTime());

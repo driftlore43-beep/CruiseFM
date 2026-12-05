@@ -268,6 +268,40 @@ export const STATIONS: Station[] = [
     spotifyUrl: 'https://open.spotify.com/search/summer+daytime+drive+playlist',
     appleMusicUrl: 'https://music.apple.com/search?term=summer+daytime+drive',
   },
+  {
+    // SEASONAL — on the dial from 1 December to 11 January and gone the rest
+    // of the year (the dates live in schedule.ts, SEASONS). It stays in this
+    // array all year on purpose, so a drive saved in December still resolves
+    // in March and a playlist linked to it is never orphaned; what changes is
+    // only whether it is LISTED. See the note on Season.
+    id: 'midwinter',
+    name: 'Midwinter AM',
+    tagline: 'Lit streets. The long way home.',
+    tags: ['fairy lights', 'long way home'],
+    premium: false,
+    // SAMPLED FROM THE PHOTOGRAPH, not picked — the same discipline as Night
+    // Run on 19.08. Weighting the pixels by saturation x brightness puts this
+    // picture's colour in two places and almost nowhere else: the street
+    // lamps and window light at hue ~25, and the cold dusk sky at hue ~202.
+    // So the ramp runs warm to cold rather than through one hue, because that
+    // contrast IS the picture. The accent slot (eqColors[1]) takes the lamps,
+    // which is what makes the station read as lights on every surface that
+    // borrows it — the EQ bars, the mirror ball's tinting, the pills.
+    gradientColors: ['#071826', '#8a5526', '#000000'],
+    cardGradient: ['#c98343', '#8a5526', '#1b3a52'],
+    iconName: 'snowflake',
+    eqColors: ['#FFD9A3', '#F0A354', '#1D5A7E'],
+    glowColor: '#8a5526',
+    image: require('../../assets/stations/midwinter.jpg'),
+    imageBlur: require('../../assets/stations/blur/midwinter.jpg'),
+    icon: 'snowflake',
+    iconBg: '#5a3418',
+    bestTime: 'December evenings',
+    duration: '1 hr mix',
+    trackCount: 20,
+    spotifyUrl: 'https://open.spotify.com/search/christmas+driving+playlist',
+    appleMusicUrl: 'https://music.apple.com/search?term=christmas+driving',
+  },
 ];
 
 export const RECOMMENDED_IDS = ['night-run', 'daylight', 'sunset'];
@@ -318,6 +352,9 @@ export const STATION_AM: Record<string, number> = {
   'night-run': 810,
   'sunset': 1010,
   'daylight': 1240,
+  // Top of the AM dial, and deliberately 180 kHz clear of Daylight: at the
+  // dial's own 1.45px/kHz, two markers 10 apart overlap into one smudge.
+  'midwinter': 1420,
 };
 
 function hashOf(id: string): number {

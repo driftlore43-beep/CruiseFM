@@ -1,3 +1,4 @@
+import { isSeasonal } from '@/constants/schedule';
 import { STATIONS } from '@/constants/stations';
 import { type DriveEvent } from '@/utils/driveStats';
 
@@ -84,7 +85,11 @@ export function judgeBadges(log: DriveEvent[], opts?: { founder?: boolean }): Ju
   const perStation: Record<string, number> = {};
   for (const e of log) perStation[e.stationId] = (perStation[e.stationId] ?? 0) + 1;
   const maxOnOne = Math.max(0, ...Object.values(perStation));
-  const allEight = STATIONS.every((s) => (perStation[s.id] ?? 0) > 0);
+  // SEASONAL STATIONS ARE EXCLUDED, or this badge becomes unearnable for most
+  // of the year: Midwinter is only on the dial for six weeks, so anyone who
+  // finished the set in February could never have visited it.
+  const allEight = STATIONS.filter((s) => !isSeasonal(s.id))
+    .every((s) => (perStation[s.id] ?? 0) > 0);
   const streak = streakDays(log);
 
   const earned: Record<string, boolean> = {

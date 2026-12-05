@@ -16,7 +16,7 @@ import { STATIONS, stationDial, type Band, type Station } from '@/constants/stat
 import { needsPreview } from '@/constants/modeCatalog';
 import { useEntitlements } from '@/context/EntitlementsContext';
 import { deleteCustomStation, isCustomStation, loadCustomStations, type CustomStation } from '@/utils/customStations';
-import { clockLabel, isScheduled, onAirNow, upNext } from '@/constants/schedule';
+import { clockLabel, inSeasonStations, isScheduled, onAirNow, upNext } from '@/constants/schedule';
 import { consumeCreateRequest, consumeEditRequest } from '@/utils/createStationRequest';
 import { stationImageSource } from '@/utils/stationImage';
 import { recordDriveStart } from '@/utils/driveStats';
@@ -450,14 +450,17 @@ export default function StationsScreen() {
 
   // AM = free + the user's own; FM = premium. Sorted up the dial within each
   // group; the user's creations sit in their own block under the defaults.
-  const amDefaults = STATIONS.filter((s) => !s.premium)
+  // inSeasonStations, not STATIONS: a seasonal station comes OFF the dial out
+  // of season rather than sitting there dimmed, because there is nothing on
+  // that frequency at all for most of the year.
+  const amDefaults = inSeasonStations().filter((s) => !s.premium)
     .map((s) => ({ station: s, dial: stationDial(s.id, false) }))
     .sort((a, b) => a.dial.value - b.dial.value);
   const amCustom = customStations
     .map((c) => ({ station: c, dial: stationDial(c.id, false, c.dialAm) }))
     .sort((a, b) => a.dial.value - b.dial.value);
 
-  const fmBand = STATIONS.filter((s) => s.premium)
+  const fmBand = inSeasonStations().filter((s) => s.premium)
     .map((s) => ({ station: s, dial: stationDial(s.id, true) }))
     .sort((a, b) => a.dial.value - b.dial.value);
 

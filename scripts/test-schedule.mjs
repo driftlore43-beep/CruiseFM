@@ -6,7 +6,7 @@ import ts from '/home/user/CruiseFM/node_modules/typescript/lib/typescript.js';
 
 const SRC = '/home/user/CruiseFM/src/constants/schedule.ts';
 const IDS = ['night-run', 'rain-drive', 'coastal', 'mountain-pass', 'after-midnight',
-  'sunset', 'cars-coffee', 'tunnel', 'downtown', 'daylight'];
+  'sunset', 'cars-coffee', 'tunnel', 'downtown', 'daylight', 'midwinter'];
 
 const js = ts.transpileModule(fs.readFileSync(SRC, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -27,27 +27,37 @@ const check = (name, ok, extra = '') => {
 // 1. COVERAGE: every hour of every day must have at least one scheduled
 //    station on air — not counting rain-drive, which is 'always' and would
 //    mask a dead hour.
-let dead = [];
-for (let d = 0; d < 7; d++) {
-  for (let h = 0; h < 24; h++) {
-    const now = new Date(2026, 7, 9 + d, h, 30); // 9 Aug 2026 was a Sunday
-    const on = S.onAirNow(now).filter((id) => id !== 'rain-drive');
-    if (on.length === 0) dead.push(`${d}/${h}`);
+//    A SEASONAL station is excluded too, and that is the whole point of
+//    excluding it rather than a tidy-up: for most of the year it is not there
+//    at all, so an hour it was the only cover for would be a dead hour from
+//    January to November. Probed in December as well as August, or the
+//    exclusion would never actually be exercised.
+const PERENNIAL = (id) => id !== 'rain-drive' && !S.isSeasonal(id);
+for (const [label, base] of [['Aug', new Date(2026, 7, 9)], ['Dec', new Date(2026, 11, 6)]]) {
+  let dead = [];
+  for (let d = 0; d < 7; d++) {
+    for (let h = 0; h < 24; h++) {
+      const now = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, h, 30);
+      if (S.onAirNow(now).filter(PERENNIAL).length === 0) dead.push(`${d}/${h}`);
+    }
   }
+  check(`no dead hours (${label})`, dead.length === 0, dead.join(' '));
+  console.log(`  hours with nothing scheduled (${label}):`, dead.length);
 }
-check('no dead hours', dead.length === 0, dead.join(' '));
-console.log('  hours with nothing scheduled:', dead.length);
 
 // 2. A headline station at every hour, and it must actually be on air.
-let badPrimary = [];
-for (let d = 0; d < 7; d++) {
-  for (let h = 0; h < 24; h++) {
-    const now = new Date(2026, 7, 9 + d, h, 30);
-    const p = S.primaryOnAir(now);
-    if (!S.isOnAir(p, now) || p === 'rain-drive') badPrimary.push(`${d}/${h}=${p}`);
+for (const [label, base] of [['Aug', new Date(2026, 7, 9)], ['Dec', new Date(2026, 11, 6)]]) {
+  let badPrimary = [];
+  for (let d = 0; d < 7; d++) {
+    for (let h = 0; h < 24; h++) {
+      const now = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, h, 30);
+      const p = S.primaryOnAir(now);
+      if (!S.isOnAir(p, now) || p === 'rain-drive') badPrimary.push(`${d}/${h}=${p}`);
+    }
   }
+  check(`primary is always genuinely on air (${label})`, badPrimary.length === 0,
+    badPrimary.slice(0, 6).join(' '));
 }
-check('primary is always genuinely on air', badPrimary.length === 0, badPrimary.slice(0, 6).join(' '));
 
 // 3. Wrap-around windows: Night Run (20:00–01:00) at 23:00 and 00:30.
 check('night-run on at 23:00', S.isOnAir('night-run', new Date(2026, 7, 12, 23, 0)));
@@ -96,6 +106,52 @@ for (let h = 0; h < 24; h++) {
   }
 }
 check('upNext exists at 14:00', !!S.upNext(new Date(2026, 7, 12, 14, 0)));
+
+// 8. SEASONS. A seasonal station exists for part of the YEAR, and its range
+//    wraps the new year, which is the case most likely to be got wrong.
+const D = (m, d, h = 18) => new Date(2027, m - 1, d, h, 0);
+check('midwinter is seasonal', S.isSeasonal('midwinter'));
+check('an ordinary station is not', !S.isSeasonal('night-run'));
+check('and the stub actually carries it', IDS.includes('midwinter'));
+
+// Both ends of the season, inclusive, and the day either side of each.
+check('off on 30 Nov',       !S.isInSeason('midwinter', D(11, 30)));
+check('ON on 1 Dec',          S.isInSeason('midwinter', D(12, 1)));
+check('ON on Christmas Day',  S.isInSeason('midwinter', D(12, 25)));
+check('ON across new year',   S.isInSeason('midwinter', D(1, 1)));
+check('ON on 11 Jan',         S.isInSeason('midwinter', D(1, 11)));
+check('off on 12 Jan',       !S.isInSeason('midwinter', D(1, 12)));
+check('off in midsummer',    !S.isInSeason('midwinter', D(7, 1)));
+check('a station with no season is always in it', S.isInSeason('night-run', D(7, 1)));
+
+// In season it behaves like any other station; out of season it is simply
+// not there — not dimmed, not merely off air, absent.
+check('on air in its window in season',    S.isOnAir('midwinter', D(12, 20, 19)));
+check('off air outside its window',       !S.isOnAir('midwinter', D(12, 20, 9)));
+check('off air in its window, off season',!S.isOnAir('midwinter', D(7, 20, 19)));
+check('listed in season',      S.inSeasonStations(D(12, 20)).some((x) => x.id === 'midwinter'));
+check('NOT listed out of season', !S.inSeasonStations(D(7, 20)).some((x) => x.id === 'midwinter'));
+check('every other station still listed in July',
+  S.inSeasonStations(D(7, 20)).length === IDS.length - 1);
+
+// The two ways it could leak into July: headlining, or being counted down to.
+let leaked = [];
+for (let m = 1; m <= 12; m++) {
+  for (let h = 0; h < 24; h++) {
+    const now = new Date(2027, m - 1, 20, h, 30);
+    if (S.isInSeason('midwinter', now)) continue;
+    if (S.primaryOnAir(now) === 'midwinter') leaked.push(`primary ${m}/${h}`);
+    const n = S.upNext(now);
+    if (n && n.id === 'midwinter') leaked.push(`upNext ${m}/${h}`);
+  }
+}
+check('never headlines or counts down out of season', leaked.length === 0, leaked.slice(0, 5).join(' '));
+// ...and it must genuinely headline SOMETIME, or every check above passes vacuously.
+let headlined = false;
+for (let h = 0; h < 24 && !headlined; h++) {
+  if (S.primaryOnAir(new Date(2026, 11, 20, h, 30)) === 'midwinter') headlined = true;
+}
+check('but it DOES headline inside its season', headlined);
 
 // A readable day, for eyeballing the rotation.
 console.log('\n  Wednesday:');

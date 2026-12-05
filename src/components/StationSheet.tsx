@@ -6,7 +6,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useDsegFont } from '@/components/StationIdentity';
-import { STATIONS, stationDial } from '@/constants/stations';
+import { inSeasonStations } from '@/constants/schedule';
+import { stationDial } from '@/constants/stations';
 import { Fonts, TAB_SAFE_INSET } from '@/constants/theme';
 import { customToStation, loadCustomStations, type CustomStation } from '@/utils/customStations';
 import { usePalette, useStyles } from '@/context/AppearanceContext';
@@ -94,7 +95,7 @@ export function StationSheet({
   // Same reading order as the Stations page: each band climbing its own dial,
   // the user's own stations in their own block underneath.
   const byDial = (a: Row, b: Row) => parseFloat(a.dial) - parseFloat(b.dial);
-  const defaults = STATIONS.map((s) => toRow(s, false));
+  const defaults = inSeasonStations().map((s) => toRow(s, false));
   const am = defaults.filter((r) => r.band === 'AM').sort(byDial);
   const fm = defaults.filter((r) => r.band === 'FM').sort(byDial);
   const custom = mine.map((c) => toRow(customToStation(c), true)).sort(byDial);

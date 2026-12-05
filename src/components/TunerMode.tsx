@@ -13,6 +13,7 @@ import { ModeSheet } from '@/components/ModeSheet';
 import { DECK_FRAC, LandscapeChrome, restShiftFor, useChromeFade, useDeckScene, useRestScene } from '@/components/LandscapeChrome';
 import { StationIdentity } from '@/components/StationIdentity';
 import { PlaylistSheet } from '@/components/PlaylistSheet';
+import { inSeasonStations } from '@/constants/schedule';
 import { STATIONS, stationDial, type Band, type Station } from '@/constants/stations';
 import { mmss } from '@/utils/formatTime';
 import { cachedCustomStations, customToStation, loadCustomStations, type CustomStation } from '@/utils/customStations';
@@ -90,11 +91,15 @@ const MAJOR_EVERY = 10;
 const DIAL = new Map(STATIONS.map((s) => [s.id, stationDial(s.id, s.premium)]));
 
 /** Everything the needle can find. Extended once custom stations load. */
-let DIAL_STATIONS: Station[] = [...STATIONS];
+let DIAL_STATIONS: Station[] = inSeasonStations();
 
 /** Fold the user's own stations into the dial. Idempotent; safe to re-run. */
 function registerCustomOnDial(list: CustomStation[]): void {
-  DIAL_STATIONS = [...STATIONS];
+  // inSeasonStations, so the needle cannot land on a station that is out of
+  // season. DIAL above keeps EVERY station, because that one is a lookup and
+  // a drive saved in December must still resolve in March. Recomputed here
+  // rather than at import, so it re-reads the date each time the mode opens.
+  DIAL_STATIONS = inSeasonStations();
   for (const c of list) {
     const st = customToStation(c);
     DIAL.set(st.id, stationDial(st.id, false, st.dialAm));

@@ -89,6 +89,27 @@ export function inSeasonStations(now: Date = new Date()) {
   return STATIONS.filter((s) => isInSeason(s.id, now));
 }
 
+const MIDWINTER = 'midwinter';
+
+/**
+ * Is it the midwinter stretch — 1 December to 11 January?
+ *
+ * For anything that dresses the APP for the season rather than the dial: the
+ * sprig of holly on the opening logo is the one caller today. It reads
+ * the same SEASONS entry Midwinter AM does, so the decoration and the station
+ * can never disagree about the dates; a second copy of "1 Dec to 11 Jan" is
+ * exactly how two things drift apart.
+ *
+ * IT FAILS CLOSED ON PURPOSE. `isInSeason` answers TRUE for any station that
+ * has no season at all, which is right for the dial and would be a trap here:
+ * if the entry were ever removed, a bare isInSeason call would leave the
+ * holly up every day of the year. Asking isSeasonal first means the
+ * decoration disappears with its season rather than outliving it.
+ */
+export function isMidwinter(now: Date = new Date()): boolean {
+  return isSeasonal(MIDWINTER) && isInSeason(MIDWINTER, now);
+}
+
 /**
  * `'always'` is a station that broadcasts around the clock. Rain Drive is the
  * one — its schedule is really the WEATHER, and until that ships (it needs a

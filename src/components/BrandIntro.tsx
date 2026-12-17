@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 
+import { HollySprig, SPRIG_DROP } from '@/components/HollySprig';
+import { isMidwinter } from '@/constants/schedule';
+
 /**
  * The opening logo.
  *
@@ -28,6 +31,15 @@ import * as SplashScreen from 'expo-splash-screen';
  * dims, and only then sweeps back outward. The dim is far enough into the
  * hold to read as the animation starting rather than as a glitch.
  *
+ * AND THE HOLLY IS THE EXACT INVERSE OF THAT RULE, which is why it is
+ * worth stating rather than leaving to be inferred. The native splash is a
+ * baked PNG with no sprig on it, so a sprig drawn at full strength from the
+ * first frame would POP into existence at the handover — the same visible
+ * jump, arriving the other way round. It starts at nothing and settles in
+ * while the arcs are sweeping, so it reads as part of one choreography.
+ * Do not "fix" it to match the arcs' start-lit rule: they are opposites for
+ * the same reason.
+ *
  * The previous attempt at an intro (deleted 28.07) drove itself with a
  * requestAnimationFrame loop calling setState every 33ms during the busiest
  * moment of boot, and was jagged by construction. This one is opacity-only on
@@ -49,6 +61,10 @@ const ARC_MS = 260;       // one arc lighting
 const ARC_STAGGER = 180;  // the gap that makes it read as a sweep outward
 const LIT_HOLD_MS = 380;  // all three up
 const FADE_MS = 420;
+// The sprig settles in just after the arcs have dimmed and lands mid-sweep,
+// so it is one moment rather than a decoration tacked on at the end.
+const SPRIG_DELAY = 520;
+const SPRIG_MS = 380;
 // When the last arc has finished lighting, measured from the start.
 const SWEEP_END_MS = HOLD_MS + DIM_MS + 2 * ARC_STAGGER + ARC_MS;
 
@@ -66,6 +82,11 @@ export function BrandIntro({ onDone }: { onDone?: () => void }) {
   const fade = useRef(new Animated.Value(1)).current;
   // Start lit: this is what the native splash is already showing.
   const arcs = useRef(ARCS.map(() => new Animated.Value(1))).current;
+  // Read ONCE, so a launch that straddles the season's last midnight cannot
+  // change its mind half way through its own animation.
+  const festive = useRef(isMidwinter()).current;
+  // Starts at nothing, unlike the arcs — see the note at the top of the file.
+  const sprig = useRef(new Animated.Value(0)).current;
 
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
@@ -129,6 +150,13 @@ export function BrandIntro({ onDone }: { onDone?: () => void }) {
       ]).start();
     });
 
+    if (festive) {
+      Animated.timing(sprig, {
+        toValue: 1, delay: SPRIG_DELAY, duration: SPRIG_MS,
+        easing: Easing.out(Easing.cubic), useNativeDriver: true,
+      }).start();
+    }
+
     anim.current = Animated.timing(fade, {
       toValue: 0, delay: SWEEP_END_MS + LIT_HOLD_MS, duration: FADE_MS,
       easing: Easing.in(Easing.cubic), useNativeDriver: true,
@@ -159,6 +187,9 @@ export function BrandIntro({ onDone }: { onDone?: () => void }) {
     };
   }, []);
 
+  // The sprig is drawn rather than decoded, so it is deliberately NOT counted
+  // here: waiting on a layer that never reports would wedge the launch behind
+  // the splash until the 1200ms guard fired.
   const onLayerLoad = () => {
     loaded.current += 1;
     if (loaded.current >= ARCS.length + 1) begin();
@@ -181,6 +212,20 @@ export function BrandIntro({ onDone }: { onDone?: () => void }) {
             onLoad={onLayerLoad}
           />
         ))}
+        {festive && (
+          <Animated.View
+            style={[st.layer, {
+              opacity: sprig,
+              transform: [{
+                translateY: sprig.interpolate({
+                  inputRange: [0, 1], outputRange: [-SPRIG_DROP, 0],
+                }),
+              }],
+            }]}
+          >
+            <HollySprig size={BOX} />
+          </Animated.View>
+        )}
       </View>
     </Animated.View>
   );

@@ -153,6 +153,33 @@ for (let h = 0; h < 24 && !headlined; h++) {
 }
 check('but it DOES headline inside its season', headlined);
 
+// --- isMidwinter: the app dressing for the season, not the dial.
+// The one caller today is the sprig of holly on the opening logo.
+console.log('\n  isMidwinter (the opening logo\'s sprig):');
+check('off on 30 Nov',      !S.isMidwinter(D(11, 30)));
+check('ON on 1 Dec',         S.isMidwinter(D(12, 1)));
+check('ON on 11 Jan',        S.isMidwinter(D(1, 11)));
+check('off on 12 Jan',      !S.isMidwinter(D(1, 12)));
+check('off in midsummer',   !S.isMidwinter(D(7, 1)));
+// THE PROPERTY THAT MATTERS is that there is only ever ONE date range: the
+// decoration and the station must agree on every day of the year, or the app
+// is wearing holly for a station that is not on the dial (or the reverse).
+let disagreed = [];
+for (let m = 1; m <= 12; m++) {
+  for (let d = 1; d <= 28; d++) {
+    const now = D(m, d);
+    if (S.isMidwinter(now) !== S.isInSeason('midwinter', now)) disagreed.push(`${m}/${d}`);
+  }
+}
+check('agrees with the station on every day of the year', disagreed.length === 0,
+  disagreed.slice(0, 5).join(' '));
+// AND IT FAILS CLOSED. isInSeason answers TRUE for any station that has no
+// season, so a bare isInSeason('midwinter', ...) would leave the holly up
+// every day of the year if the entry were ever removed. Proven by deleting the
+// SEASONS entry and re-running: isMidwinter must go false, not permanent.
+check('asks whether the season exists at all', /isSeasonal\(MIDWINTER\)/.test(
+  fs.readFileSync(SRC, 'utf8')));
+
 // A readable day, for eyeballing the rotation.
 console.log('\n  Wednesday:');
 for (let h = 0; h < 24; h += 2) {
